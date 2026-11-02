@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<addon
+	id="inputstream.edcb"
+	version="1.0.0"
+	name="Inputstream EDCB"
+	provider-name="nisdon"
+	license="GPL-2.0-or later">
+  <requires>
+	<import addon="kodi.binary.global.main" version="2.0.3"/>
+	<import addon="kodi.binary.instance.inputstream" version="3.4.0"/>
+  </requires>
+<extension
+	point="kodi.inputstream"
+	library_linux="inputstream.edcb.so"
+	library_rbpi="inputstream.edcb.so"
+	library_windx="inputstream.edcb.dll"
+	library_android="inputstream.edcb.android.so"
+    listitemprops="stream_type|sid"
+	/>
+  <extension point="xbmc.addon.metadata">
+	<platform>linux rbpi windx android</platform>
+	<license>GPL v3.0</license>
+	<summary>Inputstream for EDCB</summary>
+    <description>Inputstream for EDCB</description>
+	<website>https://github.com/nisdon/inputstream.edcb/</website>
+	<language>en ja</language>
+    <assets>
+      <icon>icon.png</icon>
+    </assets>
+  </extension>
+</addon>
