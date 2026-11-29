@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <addon
 	id="inputstream.edcb"
-	version="1.0.0"
+	version="1.1.0"
 	name="Inputstream EDCB"
 	provider-name="nisdon"
 	license="GPL-2.0-or later">
@@ -15,7 +15,7 @@
 	library_rbpi="inputstream.edcb.so"
 	library_windx="inputstream.edcb.dll"
 	library_android="inputstream.edcb.android.so"
-    listitemprops="stream_type|sid"
+    listitemprops="recfile|sid"
 	/>
   <extension point="xbmc.addon.metadata">
 	<platform>linux rbpi windx android</platform>

@@ -27,8 +27,6 @@ std::string FormatAssTime(int64_t ms)
 	return oss.str();
 }
 
-Demuxer::Demuxer(IMemoryStreamReader* reader)
-	: m_streamReader(reader) {}
 Demuxer::~Demuxer()
 {
 	Close();
@@ -49,13 +47,11 @@ int64_t static SeekCallback(void* opaque, int64_t offset, int whence)
 	auto* self = static_cast<Demuxer*>(opaque);
 	auto* reader = self->m_streamReader;
 	// FFmpegからファイルサイズを問合せされた場合
-	if(whence == AVSEEK_SIZE) {
+	if(whence == AVSEEK_SIZE)
 		return reader->GetFileSize();
-	}
-	if(!reader->SeekBytePosition(offset, whence)){
-		return AVERROR_EOF;
-	}
-	return reader->GetCurrentBytePosition();
+	else
+		return reader->SeekBytePosition(offset, whence & ~AVSEEK_FORCE);
+//	return reader->GetCurrentBytePosition();
 }
 // FFmpegからの読み込みコールバック
 int static ReadCallback(void* opaque, uint8_t* buf, int buf_size)
@@ -108,10 +104,10 @@ bool Demuxer::Open()
 		return false;
 	}
 	// シーク不可ストリームとして指定
-//	m_avioCtx->seekable = 0;
-	m_avioCtx->seekable = 1;
-
+//	m_avioCtx->seekable = 1;
+//	m_fmtCtx->flags |= AVFMT_FLAG_CUSTOM_IO;
 	m_fmtCtx->pb = m_avioCtx;
+	m_avioCtx->seekable = AVIO_SEEKABLE_NORMAL;
 	// MPEG-2 TS フォーマットを明示的に指定して解析処理を高速化
 	const AVInputFormat* mpegtsFmt = av_find_input_format("mpegts");
 
@@ -130,6 +126,7 @@ bool Demuxer::Open()
 		Close();
 		return false;
 	}
+	avformat_flush(m_fmtCtx);
 	m_timeout.SetInfinite();
 
 	// FFmpegからDuration（AV_TIME_BASE: マイクロ秒）を取得
@@ -327,10 +324,14 @@ DMXR_ERROR Demuxer::DemuxRead(DEMUX_PACKET*& pPacket, kodi::addon::CInstanceInpu
 	int64_t rowDts = ConvertPts(avPacket->dts, stream->time_base);
 	// 最初の有効なPTSを保持する
 	if(m_firstPts == PVR_STREAM_TIME_BASE_NOPTS && rowPts != PVR_STREAM_TIME_BASE_NOPTS) {
-		m_firstPts = rowPts;
+		// 安定して取得できるようVIDEOストリームに絞る
+		if(stream->codecpar->codec_type == AVMEDIA_TYPE_VIDEO)
+			m_firstPts = rowPts;
 	}
 	if (rowPts != PVR_STREAM_TIME_BASE_NOPTS && m_firstPts != PVR_STREAM_TIME_BASE_NOPTS) {
 		pPacket->pts = rowPts - m_firstPts;
+//		m_currentPts = pPacket->pts;
+		m_currentPts = rowPts;
 	} else {
 		pPacket->pts = PVR_STREAM_TIME_BASE_NOPTS;
 	}
@@ -345,6 +346,19 @@ DMXR_ERROR Demuxer::DemuxRead(DEMUX_PACKET*& pPacket, kodi::addon::CInstanceInpu
 		pPacket->duration = 0;
 	}
 	av_packet_free(&avPacket);
+
+	if(m_firstPts != PVR_STREAM_TIME_BASE_NOPTS && m_ResumePending)
+	{
+		m_ResumePending = false;
+		if(m_targetResumeTimeMs > 0)
+		{
+			client->FreeDemuxPacket(pPacket);
+			double dummyPts = 0;
+			SeekTime(m_targetResumeTimeMs, true, dummyPts);
+			return DemuxRead(pPacket, client);
+		}
+	}
+
 	return DMXR_ERROR_NO_ERROR;
 }
 bool Demuxer::GetStream(int streamid, kodi::addon::InputstreamInfo& stream)
@@ -446,19 +460,39 @@ bool Demuxer::SeekTime(double timeMs, bool backwards, double& startpts)
 	// FFmpeg用の生PTSへ復元[0起点相対PTS] * [最小に記憶した生PTS（m_firstPts）]
 	int64_t rawTargetPts = relativePts + m_firstPts;
 
-	// FFmpegのAV_TIME_BASE単位へ変換
-	int64_t seekTargetAvTime = av_rescale_q(rawTargetPts, {1, 1000000}, AV_TIME_BASE_Q);
-
-	// シークフラグの設定（基本はバックワード方向のIフレームを検索）
-	int flags = AVSEEK_FLAG_BACKWARD;
-
-	// FFmpegによるシーク実行
-	m_timeout.Set(20000);
-	int ret = av_seek_frame(m_fmtCtx, -1, seekTargetAvTime, flags);
-	m_timeout.SetInfinite();
-	if(ret < 0) {
-		return false;
+	// ビデオストリームのインデクスを特定する
+	int video_stream_idx = -1;
+	for(unsigned int i = 0; i < m_fmtCtx->nb_streams; ++i)
+	{
+		if(m_fmtCtx->streams[i]->codecpar->codec_type == AVMEDIA_TYPE_VIDEO)
+		{
+			video_stream_idx = i;
+			break;
+		}
 	}
+	int ret = -1;
+	if(video_stream_idx != -1)
+	{
+		// ビデオストリームの time_base に合わせたタイムスタンプに変換
+		AVStream* st = m_fmtCtx->streams[video_stream_idx];
+		int64_t seekTargetStreamTime = av_rescale_q(rawTargetPts, {1, 1000000}, st->time_base);
+
+		// ストリームインデクスを指定してシーク
+		int flags = backwards ? AVSEEK_FLAG_BACKWARD : 0;
+		m_timeout.Set(20000);
+		ret = av_seek_frame(m_fmtCtx, video_stream_idx, seekTargetStreamTime, flags);
+		m_timeout.SetInfinite();
+	}
+	else
+	{
+		// フォールバック（全体時間基準）
+		int64_t seekTargetStreamTime = av_rescale_q(rawTargetPts, {1, 1000000}, AV_TIME_BASE_Q);
+		m_timeout.Set(20000);
+		ret = av_seek_frame(m_fmtCtx, -1, seekTargetStreamTime, AVSEEK_FLAG_BACKWARD);
+		m_timeout.SetInfinite();
+	}
+	if(ret < 0)
+		return false;
 
 	// FFmpegデコーダー/内部バッファのフラッシュ
 	avformat_flush(m_fmtCtx);

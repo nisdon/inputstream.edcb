@@ -46,7 +46,6 @@ public:
 class Demuxer
 {
 public:
-	explicit Demuxer(IMemoryStreamReader* reader);
 	~Demuxer();
 	bool Open();
 	void Close();
@@ -59,9 +58,10 @@ public:
 	bool OpenStream(int streamid);
 
 	// 時間を取得するヘルパー関数
-	int64_t GetDurationMs() const;
 	int64_t GetPtsStart() const { return m_firstPts; }
 	int64_t GetPtsEnd() const { return m_firstPts + m_durationUs; }
+	int64_t GetPtsCurrent() const { return m_currentPts; }
+	void SetResumeTime(int64_t resume_time) { m_targetResumeTimeMs = resume_time; }
 	bool IsOpen() const { return m_opened; }
 	bool Aborted();
 	IMemoryStreamReader* m_streamReader = nullptr;
@@ -76,8 +76,11 @@ private:
 	bool m_streamChanged = false;
 	unsigned int m_lastStreamCount = 0;
 	int64_t m_firstPts = PVR_STREAM_TIME_BASE_NOPTS;
+	int64_t m_currentPts = PVR_STREAM_TIME_BASE_NOPTS;
 	int64_t m_durationUs = 0; // マイクロ秒単位の総再生時間
 	bool m_waitingForKeyframe = false;
 	kodi::tools::CEndTime m_timeout;
 	AVCodecContext* codec_ctx = nullptr;
+	bool m_ResumePending = true;
+	int64_t m_targetResumeTimeMs = 0;
 };

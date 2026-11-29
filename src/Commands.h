@@ -21,4 +21,5 @@ public:
 	static int StopTvChannel(int tuner_id);
 	static int OpenRelayView(int process);
 	static int ReadRelayView(char* buf, int len);
+	static int SendResumePotition(int position, int duration);
 };

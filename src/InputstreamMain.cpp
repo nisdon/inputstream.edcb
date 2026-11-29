@@ -4,6 +4,8 @@
  *  SPDX-License-Identifier: GPL-2.0-or-later
  */
 #include "InputstreamMain.h"
+#include "InputstreamSubTcp.h"
+#include "InputstreamSubFile.h"
 
 CInputstreamEDCB::CInputstreamEDCB(const kodi::addon::IInstanceInfo& instance)
 	: kodi::addon::CInstanceInputStream(instance)
@@ -20,23 +22,45 @@ CInputstreamEDCB::~CInputstreamEDCB()
 
 void CInputstreamEDCB::GetCapabilities(kodi::addon::InputstreamCapabilities& capabilities)
 {
-	capabilities.SetMask(INPUTSTREAM_SUPPORTS_IDEMUX);
+	if(m_inputSub->IsRealTimeStream())
+		capabilities.SetMask(INPUTSTREAM_SUPPORTS_IDEMUX);
+	else
+		capabilities.SetMask(INPUTSTREAM_SUPPORTS_IDEMUX | INPUTSTREAM_SUPPORTS_SEEK | INPUTSTREAM_SUPPORTS_ITIME |
+							 INPUTSTREAM_SUPPORTS_PAUSE);
 }
 
 bool CInputstreamEDCB::Open(const kodi::addon::InputstreamProperty& props)
 {
 	std::map<std::string, std::string> prop_map = props.GetProperties();
-	unsigned long long sid = std::stoull(prop_map["inputstream.edcb.sid"]);
+	std::string id;
 	std::string url = props.GetURL();
-	m_inputSub = new CInputstreamSub(url);
-	if(!m_inputSub->Open(sid))
+	for(const auto& pair : prop_map)
+	{
+		if(pair.first == "inputstream.edcb.sid")
+		{
+			id = pair.second;
+			m_inputSub = new CInputstreamSubTcp(url);
+			break;
+		}
+		else if(pair.first == "inputstream.edcb.recfile")
+		{
+			id = pair.second;
+			m_inputSub = new CInputstreamSubFile(url);
+			break;
+		}
+	}
+	if(id.empty())
+		return false;
+
+	if(!m_inputSub->Open(id))
 		return false;
 
 	return true;
 }
 void CInputstreamEDCB::Close()
 {
-	m_inputSub->Close();
+	if(m_inputSub)
+		m_inputSub->Close();
 }
 DEMUX_PACKET* CInputstreamEDCB::DemuxRead()
 {
@@ -56,8 +80,23 @@ void CInputstreamEDCB::EnableStream(int streamid, bool enable)
 }
 bool CInputstreamEDCB::OpenStream(int streamid)
 {
-//	return false;
 	return m_inputSub->OpenStream(streamid);
+}
+int64_t CInputstreamEDCB::LengthStream()
+{
+	return m_inputSub->LengthStream();
+}
+bool CInputstreamEDCB::IsRealTimeStream()
+{
+	return m_inputSub->IsRealTimeStream();
+}
+bool CInputstreamEDCB::GetTimes(kodi::addon::InputstreamTimes& times)
+{
+	return m_inputSub->GetTimes(times);
+}
+bool CInputstreamEDCB::DemuxSeekTime(double time, bool backwards, double& startpts)
+{
+	return m_inputSub->DemuxSeekTime(time, backwards, startpts);
 }
 //----------------------------------------------------------------------
 class ATTR_DLL_LOCAL CMyAddon

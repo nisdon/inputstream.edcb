@@ -6,7 +6,6 @@
 #pragma once
 
 #include "InputstreamSub.h"
-#include <kodi/addon-instance/InputStream.h>
 class ATTR_DLL_LOCAL CInputstreamEDCB : public kodi::addon::CInstanceInputStream
 {
 public:
@@ -15,10 +14,14 @@ public:
 	void GetCapabilities(kodi::addon::InputstreamCapabilities& capabilities) override;
 	bool Open(const kodi::addon::InputstreamProperty& props) override;
 	void Close() override;
-	DEMUX_PACKET* DemuxRead();
-	bool GetStream(int streamid, kodi::addon::InputstreamInfo& stream);
-	bool GetStreamIds(std::vector<unsigned int>& ids);
-	void EnableStream(int streamid, bool enable);
-	bool OpenStream(int streamid);
+	DEMUX_PACKET* DemuxRead() override;
+	bool GetStream(int streamid, kodi::addon::InputstreamInfo& stream) override;
+	bool GetStreamIds(std::vector<unsigned int>& ids) override;
+	void EnableStream(int streamid, bool enable) override;
+	bool OpenStream(int streamid) override;
+	int64_t LengthStream() override;
+	bool IsRealTimeStream() override;
+	bool DemuxSeekTime(double time, bool backwards, double& startpts) override;
+	bool GetTimes(kodi::addon::InputstreamTimes& times) override;
 	CInputstreamSub* m_inputSub = nullptr;
 };

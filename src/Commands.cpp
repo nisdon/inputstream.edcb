@@ -40,7 +40,7 @@ int CCommands::PlayTvChannel(unsigned long long ch_id, int tuner_id, int mode, b
 	ch_info.ch = mode;
 
 	int processId;
-	if(NO_ERR != m_cmdctrl.SendNwTVSetCh2(ch_info, &processId))
+	if(CMD_SUCCESS != m_cmdctrl.SendNwTVSetCh2(ch_info, &processId))
 	{
 		return -1;
 	}
@@ -52,7 +52,7 @@ int CCommands::StopTvChannel(int tuner_id)
 }
 int CCommands::OpenRelayView(int process)
 {
-	if(NO_ERR != m_cmdctrl.SendRelayView(process))
+	if(CMD_SUCCESS != m_cmdctrl.SendRelayView(process))
 		return -1;
 
 	return 0;
@@ -60,4 +60,13 @@ int CCommands::OpenRelayView(int process)
 int CCommands::ReadRelayView(char* buf, int len)
 {
 	return m_cmdctrl.ReadRelay(buf, len);
+}
+int CCommands::SendResumePotition(int position, int duration)
+{
+	std::wstring ip = L"127.0.0.1";
+	unsigned int port = 19830;
+	std::string str_position(std::to_string(position));
+	std::string str_duration(std::to_string(duration));
+	
+	return m_cmdctrl.SendCharStream(ip, port, 5 * 1000, "{\"position\":" + str_position + ",\"duration\":" + str_duration + "}");
 }

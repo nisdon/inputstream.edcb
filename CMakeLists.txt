@@ -27,10 +27,14 @@ set(LIB1_SOURCES ../tsreadex/servicefilter.cpp
 				 ../tsreadex/util.cpp)
 set(CLIENT_SOURCES src/InputstreamMain.cpp
 				   src/InputstreamSub.cpp
+				   src/InputstreamSubTcp.cpp
+				   src/InputstreamSubFile.cpp
 				   src/Commands.cpp
 				   src/Demuxer.cpp)
 set(CLIENT_HEADERS src/InputstreamMain.h
 				   src/InputstreamSub.h
+				   src/InputstreamSubTcp.h
+				   src/InputstreamSubFile.h
 				   src/Commands.h
 				   src/Demuxer.h)
 
@@ -60,7 +64,7 @@ set_target_properties(inputstream.edcb PROPERTIES PREFIX "")
 install(DIRECTORY ${PROJECT_BINARY_DIR}/inputstream.edcb/ DESTINATION .)
 install(DIRECTORY inputstream.edcb/resources DESTINATION .)
 install(TARGETS inputstream.edcb DESTINATION .)
-install(FILES README.md ChangeLog.txt inputstream.edcb/icon.png DESTINATION .)
+install(FILES README.md ChangeLog.txt gpl-2.0.txt inputstream.edcb/icon.png DESTINATION .)
 set(CPACK_PACKAGE_DIRECTORY ${PROJECT_SOURCE_DIR}/package)
 set(CPACK_GENERATOR "ZIP")
 set(CPACK_PACKAGE_NAME ${PROJECT_NAME})
